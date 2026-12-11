@@ -33,11 +33,12 @@ Natívna aplikácia pre Mac, ktorá spúšťa **WhatsApp Web vo vstavanom Safari
    Skúška: menu *WhatsApp Big Sur → Notifikácie → Poslať skúšobnú notifikáciu*.
 5. V telefóne: WhatsApp → **Prepojené zariadenia** → **Prepojiť zariadenie** a naskenuj QR kód v okne.
 
-### Odporúčanie pre Big Sur
-Aktualizuj Mac na posledný Big Sur (**11.7.10**) a Safari na **16.6** (Systémové nastavenia →
-Aktualizácia softvéru). Aktualizácia Safari zároveň aktualizuje systémový WebKit, ktorý používa aj
-WhatsApp Big Sur – WhatsApp potom beží najstabilnejšie. Funguje aj staršie Safari 14/15, len s väčšou
-pravdepodobnosťou, že niektorá nová funkcia WhatsAppu nepôjde.
+### Potrebné: Safari 16.6 (aktualizácia Big Sur)
+Aplikácia používa Safari (WebKit), ktoré je v systéme Macu. **Dnešný WhatsApp Web so Safari 14 / 15
+nefunguje** – server odpovedá „Sorry, something went wrong“. Aktualizuj preto Mac na posledný Big Sur
+(**11.7.10**) a Safari na **16.6**: Apple menu → Systémové nastavenia → **Aktualizácia softvéru**
+(prípadne „Ďalšie aktualizácie“ / „Viac informácií“ a zaškrtni Safari). Je to zadarmo.
+Verziu zistíš v Safari → O aplikácii Safari; WebKit „16611…“ = Safari 14.1, „16615…“ = Safari 16.6.
 
 ## Ovládanie
 

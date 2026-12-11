@@ -103,12 +103,18 @@ enum Settings {
 /// Which system WebKit (= Safari engine) the app is running on.
 enum WebKitInfo {
     /// WebKit branch, e.g. 615 for Safari 16.4–16.6, 611 for Safari 14.1 (framework version "16615.3.12…").
-    static let branch: Int? = {
+    static let rawVersion: String = {
         let info = Bundle(identifier: "com.apple.WebKit")?.infoDictionary
-        let raw = (info?["CFBundleVersion"] as? String) ?? (info?["CFBundleShortVersionString"] as? String) ?? ""
-        guard let first = Int(raw.split(separator: ".").first ?? "") else { return nil }
+        return (info?["CFBundleVersion"] as? String) ?? (info?["CFBundleShortVersionString"] as? String) ?? "?"
+    }()
+
+    static let branch: Int? = {
+        guard let first = Int(rawVersion.split(separator: ".").first ?? "") else { return nil }
         return first % 1000
     }()
+
+    /// Safari older than 16.4 (WebKit 615): current WhatsApp Web scripts no longer run there.
+    static var isTooOld: Bool { (branch ?? 999) < 615 }
 
     /// Safari version matching the installed WebKit (only for the WebKit versions Big Sur can have).
     static var safariVersion: String? {

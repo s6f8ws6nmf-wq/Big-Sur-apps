@@ -129,6 +129,7 @@ final class WebViewController: NSViewController, WKNavigationDelegate, WKUIDeleg
       var text = ((document.body && document.body.innerText) || '') + ' ' + document.title;
       return {
         app: !!document.getElementById('app'),
+        loggedIn: !!document.getElementById('pane-side'),
         error: /something went wrong|nie(č|c)o sa pokazilo|n(ě|e)co se pokazilo|we.re working on getting this fixed/i.test(text)
       };
     })()
@@ -142,10 +143,12 @@ final class WebViewController: NSViewController, WKNavigationDelegate, WKUIDeleg
             let r = result as? [String: Any] ?? [:]
             let hasApp = (r["app"] as? NSNumber)?.boolValue ?? false
             let errorText = (r["error"] as? NSNumber)?.boolValue ?? false
-            if !hasApp && (errorText || status >= 400) {
+            let loggedIn = (r["loggedIn"] as? NSNumber)?.boolValue ?? false
+            // The error can be the server's page or one WhatsApp's own script draws inside #app.
+            if !loggedIn && (errorText || (!hasApp && status >= 400)) {
                 NSLog("WhatsApp Big Sur: WhatsApp error page (HTTP %ld) with User-Agent #%ld", status, Settings.userAgentIndex)
                 self.repair()
-            } else if hasApp {
+            } else if hasApp && !errorText {
                 if self.repairStep > 0 {
                     NSLog("WhatsApp Big Sur: WhatsApp loads again with User-Agent #%ld", Settings.userAgentIndex)
                 }
@@ -173,6 +176,16 @@ final class WebViewController: NSViewController, WKNavigationDelegate, WKUIDeleg
         } else {
             repairStep = 0
             onStatus?("WhatsApp nedostupný")
+            if WebKitInfo.isTooOld {
+                let v = WebKitInfo.safariVersion ?? "staršie"
+                showMessage(title: "Safari \(v) je na WhatsApp Web príliš staré",
+                            text: "Táto aplikácia používa Safari, ktoré je v systéme Macu (WebKit \(WebKitInfo.rawVersion)). " +
+                                  "Dnešný WhatsApp Web s ním už nefunguje a server odpovedá „Sorry, something went wrong“. " +
+                                  "Oprava: Apple menu → Systémové nastavenia → Aktualizácia softvéru → nainštaluj macOS Big Sur 11.7.10 " +
+                                  "a potom Safari 16.6 (je zadarmo, aj pre Big Sur). Potom aplikáciu znova otvor.",
+                            retry: 120)
+                return
+            }
             showMessage(title: "WhatsApp hlási chybu",
                         text: "Server WhatsAppu odpovedal „Sorry, something went wrong“ a automatická oprava nepomohla. " +
                               "Môže ísť o dočasný výpadok na strane WhatsAppu. Ak to trvá dlhšie, použi menu " +

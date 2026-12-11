@@ -1,0 +1,67 @@
+name: Build WhatsSur
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check JavaScript syntax
+        run: |
+          node --check Resources/bridge.js
+          node --check Resources/polyfills.js
+
+      - name: Build universal app (macOS 11 Big Sur+)
+        run: ./build.sh
+
+      - name: Verify minimum macOS is 11.0 for every architecture
+        run: |
+          BIN=build/WhatsSur.app/Contents/MacOS/WhatsSur
+          for a in x86_64 arm64; do
+            minos=$(otool -arch $a -l "$BIN" | awk '/LC_BUILD_VERSION/{f=1} f&&/minos/{print $2; exit}')
+            echo "$a minos=$minos"
+            test "$minos" = "11.0"
+          done
+          # list every symbol from WebKit/AppKit newer than 11.0 that is NOT weak-linked (would crash on Big Sur)
+          echo "Weak imports (only used behind #available checks):"
+          nm -m -arch x86_64 "$BIN" | grep -i "weak external" | grep -iE "webkit|appkit|usernotif" || true
+
+      - name: Smoke test (launch for 25 s, screenshot)
+        continue-on-error: true
+        run: |
+          open build/WhatsSur.app
+          sleep 25
+          screencapture -x build/screenshot.png || true
+          pgrep -x WhatsSur && echo "WhatsSur is running ✔"
+          pkill -x WhatsSur || true
+          log show --last 2m --predicate 'process == "WhatsSur"' --style compact | grep -i "whatssur" | tail -40 || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WhatsSur
+          path: |
+            build/WhatsSur.zip
+            build/screenshot.png
+          if-no-files-found: warn
+
+      - name: Publish release "latest"
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create latest build/WhatsSur.zip \
+            --target "$GITHUB_SHA" \
+            --title "WhatsSur – najnovšia verzia" \
+            --notes "Automaticky zostavené z vetvy ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). Stiahni WhatsSur.zip, rozbaľ a presuň WhatsSur.app do Aplikácií. Postup je v README."

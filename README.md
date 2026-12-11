@@ -1,4 +1,4 @@
-# WhatsSur – WhatsApp pre macOS Big Sur
+# WhatsApp Big Sur – WhatsApp pre macOS Big Sur
 
 Natívna aplikácia pre Mac, ktorá spúšťa **WhatsApp Web vo vstavanom Safari (WebKit)** aj na
 **macOS 11 Big Sur**. Nepotrebuješ Chrome ani iný prehliadač.
@@ -19,23 +19,24 @@ Natívna aplikácia pre Mac, ktorá spúšťa **WhatsApp Web vo vstavanom Safari
 ## Inštalácia (bez programovania)
 
 1. Otvor **[Releases → latest](https://github.com/s6f8ws6nmf-wq/Big-Sur-apps/releases/tag/latest)**
-   a stiahni **WhatsSur.zip**.
-2. Dvojklikom rozbaľ a **WhatsSur.app** presuň do priečinka **Aplikácie**.
+   a stiahni **WhatsApp-Big-Sur.zip**.
+2. Dvojklikom rozbaľ a **WhatsApp Big Sur.app** presuň do priečinka **Aplikácie**.
+   *Ak máš ešte staršiu verziu s názvom **WhatsSur.app**, vyhoď ju do koša – nastavenia sa prenesú.*
 3. Aplikácia nie je podpísaná u Apple, preto ju **prvýkrát otvor takto:**
-   pravý klik (alebo Control + klik) na WhatsSur → **Otvoriť** → v okne znova **Otvoriť**.
+   pravý klik (alebo Control + klik) na WhatsApp Big Sur → **Otvoriť** → v okne znova **Otvoriť**.
    Ďalej sa už otvára normálne.
    *Ak macOS aj tak hlási, že je „poškodená“, spusti raz v Termináli:*
    ```
-   xattr -dr com.apple.quarantine /Applications/WhatsSur.app
+   xattr -dr com.apple.quarantine "/Applications/WhatsApp Big Sur.app"
    ```
-4. Pri prvom spustení **povoľ notifikácie** (alebo neskôr: Systémové nastavenia → Notifikácie → WhatsSur).
-   Skúška: menu *WhatsSur → Notifikácie → Poslať skúšobnú notifikáciu*.
+4. Pri prvom spustení **povoľ notifikácie** (alebo neskôr: Systémové nastavenia → Notifikácie → WhatsApp Big Sur).
+   Skúška: menu *WhatsApp Big Sur → Notifikácie → Poslať skúšobnú notifikáciu*.
 5. V telefóne: WhatsApp → **Prepojené zariadenia** → **Prepojiť zariadenie** a naskenuj QR kód v okne.
 
 ### Odporúčanie pre Big Sur
 Aktualizuj Mac na posledný Big Sur (**11.7.10**) a Safari na **16.6** (Systémové nastavenia →
 Aktualizácia softvéru). Aktualizácia Safari zároveň aktualizuje systémový WebKit, ktorý používa aj
-WhatsSur – WhatsApp potom beží najstabilnejšie. Funguje aj staršie Safari 14/15, len s väčšou
+WhatsApp Big Sur – WhatsApp potom beží najstabilnejšie. Funguje aj staršie Safari 14/15, len s väčšou
 pravdepodobnosťou, že niektorá nová funkcia WhatsAppu nepôjde.
 
 ## Ovládanie
@@ -55,7 +56,7 @@ pravdepodobnosťou, že niektorá nová funkcia WhatsAppu nepôjde.
 *Zobraziť → Skryť pôvodný zoznam chatov WhatsAppu* – ponechá iba natívny bočný panel
 (experimentálne; ak by sa rozloženie stránky rozbilo, voľbu vypni).
 
-Nastavenia notifikácií (zapnuté, text správy, zvuk): menu **WhatsSur → Notifikácie**.
+Nastavenia notifikácií (zapnuté, text správy, zvuk): menu **WhatsApp Big Sur → Notifikácie**.
 
 ## Riešenie problémov
 
@@ -63,7 +64,12 @@ Nastavenia notifikácií (zapnuté, text správy, zvuk): menu **WhatsSur → Not
   identifikácia, napr.:
   `defaults write sk.bigsurapps.whatssur UserAgent "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15"`
   (návrat na predvolené: `defaults delete sk.bigsurapps.whatssur UserAgent`).
-- **Nechodia notifikácie** – skontroluj Systémové nastavenia → Notifikácie → WhatsSur a režim
+- **WhatsApp ukazuje „Sorry, something went wrong“** – aplikácia to rozpozná a sama to skúsi
+  opraviť: vymaže dočasné údaje (cookies, vyrovnávaciu pamäť – prihlásenie ostane) a postupne skúsi
+  iné identifikácie prehliadača. Počas toho je pod názvom okna „Opravujem pripojenie…“. Funkčnú
+  identifikáciu si zapamätá. Ak to nepomôže, použi *Zobraziť → Vymazať údaje WhatsAppu a načítať
+  znova…* (⌥⇧⌘R) – potom sa znova prihlásiš QR kódom.
+- **Nechodia notifikácie** – skontroluj Systémové nastavenia → Notifikácie → WhatsApp Big Sur a režim
   Nerušiť. Aplikácia musí bežať (zavretie okna nevadí, ⌘Q áno).
 - **Bočný panel je prázdny, hoci si prihlásený** – WhatsApp občas mení stránku; skús ⌘R.
   Chaty ostávajú dostupné aj v pôvodnom zozname vo WhatsAppe.
@@ -75,7 +81,7 @@ Každý `push` do repozitára automaticky zostaví aplikáciu cez GitHub Actions
 **Releases → latest**. Lokálne na Macu (stačia Command Line Tools: `xcode-select --install`):
 
 ```bash
-./build.sh            # → build/WhatsSur.app a build/WhatsSur.zip
+./build.sh            # → "build/WhatsApp Big Sur.app" a build/WhatsApp-Big-Sur.zip
 ```
 
 Na Big Sur s Xcode 12.5–13.2 to funguje rovnako. Ak starý nástroj nevie arm64, použi `ARCHS=x86_64 ./build.sh`.

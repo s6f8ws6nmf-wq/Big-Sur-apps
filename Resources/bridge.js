@@ -1,5 +1,5 @@
 /*
- * WhatsSur bridge – injected into web.whatsapp.com at document start.
+ * WhatsApp Big Sur bridge – injected into web.whatsapp.com at document start.
  *  1. window.Notification for WKWebView (Big Sur WebKit has none) → native macOS notifications
  *  2. blob:/data: downloads → streamed to the app, saved into ~/Downloads
  *  3. reads the chat list (#pane-side) → native sidebar; opens chats on request

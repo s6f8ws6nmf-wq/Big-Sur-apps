@@ -21,10 +21,10 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate, NSU
         center.requestAuthorization(options: [.alert, .sound, .badge]) { [weak self] granted, error in
             DispatchQueue.main.async {
                 if let error = error {
-                    NSLog("WhatsSur: UNUserNotificationCenter unavailable (%@), using legacy notifications", error.localizedDescription)
+                    NSLog("WhatsApp Big Sur: UNUserNotificationCenter unavailable (%@), using legacy notifications", error.localizedDescription)
                     self?.useLegacy = true
                 } else if !granted {
-                    NSLog("WhatsSur: notifications not allowed – enable them in System Preferences → Notifications → WhatsSur")
+                    NSLog("WhatsApp Big Sur: notifications not allowed – enable them in System Preferences → Notifications → WhatsApp Big Sur")
                 }
             }
         }
@@ -47,7 +47,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate, NSU
             let id = (body["tag"] as? String).flatMap { tagToIdentifier[$0] } ?? "msg-" + (body["id"] as? String ?? "")
             remove(identifier: id)
         case "info":
-            simple(title: body["title"] as? String ?? "WhatsSur", body: body["body"] as? String ?? "")
+            simple(title: body["title"] as? String ?? AppInfo.name, body: body["body"] as? String ?? "")
         default:
             break
         }
@@ -95,8 +95,8 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate, NSU
 
     func test() {
         let was = Settings.notificationsEnabled
-        if !was { simple(title: "Notifikácie sú vypnuté", body: "Zapni ich v menu WhatsSur → Notifikácie."); return }
-        post(identifier: "test-" + UUID().uuidString, title: "WhatsSur", body: "Takto bude vyzerať upozornenie na novú správu 👋",
+        if !was { simple(title: "Notifikácie sú vypnuté", body: "Zapni ich v menu \(AppInfo.name) → Notifikácie."); return }
+        post(identifier: "test-" + UUID().uuidString, title: AppInfo.name, body: "Takto bude vyzerať upozornenie na novú správu 👋",
              sound: Settings.notificationSound, info: ["kind": "info"], thread: "info", image: nil)
     }
 
@@ -131,7 +131,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate, NSU
         let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request) { [weak self] error in
             if let error = error {
-                NSLog("WhatsSur: notification failed (%@), switching to legacy", error.localizedDescription)
+                NSLog("WhatsApp Big Sur: notification failed (%@), switching to legacy", error.localizedDescription)
                 DispatchQueue.main.async {
                     guard let self = self, !self.useLegacy else { return }
                     self.useLegacy = true

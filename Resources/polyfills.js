@@ -1,5 +1,5 @@
 /*
- * WhatsSur polyfills – injected before WhatsApp's own scripts.
+ * WhatsApp Big Sur polyfills – injected before WhatsApp's own scripts.
  * Big Sur's WebKit (Safari 14 – 16.6) lacks some newer JavaScript features that current
  * WhatsApp Web may use. Each one is added only when missing, so newer WebKit is untouched.
  */

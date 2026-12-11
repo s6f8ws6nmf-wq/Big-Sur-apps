@@ -37,6 +37,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
 
     @objc func showMainWindow(_ sender: Any?) { main.reveal() }
     @objc func reloadPage(_ sender: Any?) { main.web.reload() }
+
+    @objc func resetWhatsAppData(_ sender: Any?) {
+        main.reveal()
+        let alert = NSAlert()
+        alert.messageText = "Vymazať údaje WhatsAppu?"
+        alert.informativeText = "Pomôže, keď WhatsApp stále hlási „Sorry, something went wrong“ alebo sa nenačíta. " +
+            "Vymažú sa cookies, vyrovnávacia pamäť a prihlásenie – potom znova naskenuješ QR kód v telefóne. " +
+            "Správy ostanú v telefóne."
+        alert.addButton(withTitle: "Vymazať a načítať znova")
+        alert.addButton(withTitle: "Zrušiť")
+        guard let window = main.window else { return }
+        alert.beginSheetModal(for: window) { [weak self] response in
+            if response == .alertFirstButtonReturn { self?.main.web.resetAndReload() }
+        }
+    }
     @objc func zoomIn(_ sender: Any?) { main.web.zoom(by: 0.1) }
     @objc func zoomOut(_ sender: Any?) { main.web.zoom(by: -0.1) }
     @objc func zoomReset(_ sender: Any?) { main.web.zoom(by: 0) }
@@ -147,8 +162,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         let bar = NSMenu()
 
         // App menu
-        let appMenu = top(bar, "WhatsSur")
-        add(appMenu, "O aplikácii WhatsSur", #selector(NSApplication.orderFrontStandardAboutPanel(_:)))
+        let appMenu = top(bar, AppInfo.name)
+        add(appMenu, "O aplikácii \(AppInfo.name)", #selector(NSApplication.orderFrontStandardAboutPanel(_:)))
         appMenu.addItem(.separator())
         let notif = NSMenu(title: "Notifikácie")
         add(notif, "Zapnuté", #selector(toggleNotifications(_:)), mine: true)
@@ -160,11 +175,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         notifItem.submenu = notif
         appMenu.addItem(notifItem)
         appMenu.addItem(.separator())
-        add(appMenu, "Skryť WhatsSur", #selector(NSApplication.hide(_:)), "h")
+        add(appMenu, "Skryť \(AppInfo.name)", #selector(NSApplication.hide(_:)), "h")
         add(appMenu, "Skryť ostatné", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option])
         add(appMenu, "Zobraziť všetko", #selector(NSApplication.unhideAllApplications(_:)))
         appMenu.addItem(.separator())
-        add(appMenu, "Ukončiť WhatsSur", #selector(NSApplication.terminate(_:)), "q")
+        add(appMenu, "Ukončiť \(AppInfo.name)", #selector(NSApplication.terminate(_:)), "q")
 
         // File
         let file = top(bar, "Súbor")
@@ -199,6 +214,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         add(view, "Skryť pôvodný zoznam chatov WhatsAppu", #selector(toggleHideChatList(_:)), mine: true)
         view.addItem(.separator())
         add(view, "Obnoviť", #selector(reloadPage(_:)), "r", mine: true)
+        add(view, "Vymazať údaje WhatsAppu a načítať znova…", #selector(resetWhatsAppData(_:)), "r", [.command, .option, .shift], mine: true)
         view.addItem(.separator())
         add(view, "Skutočná veľkosť", #selector(zoomReset(_:)), "0", mine: true)
         add(view, "Zväčšiť", #selector(zoomIn(_:)), "+", mine: true)
@@ -214,13 +230,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         add(window, "Minimalizovať", #selector(NSWindow.performMiniaturize(_:)), "m")
         add(window, "Zväčšiť okno", #selector(NSWindow.performZoom(_:)))
         window.addItem(.separator())
-        add(window, "WhatsSur", #selector(showMainWindow(_:)), "1", mine: true)
+        add(window, AppInfo.name, #selector(showMainWindow(_:)), "1", mine: true)
         add(window, "Preniesť všetko dopredu", #selector(NSApplication.arrangeInFront(_:)))
         NSApp.windowsMenu = window
 
         // Help
         let help = top(bar, "Pomoc")
-        add(help, "Návod WhatsSur", #selector(openHelp(_:)), mine: true)
+        add(help, "Návod \(AppInfo.name)", #selector(openHelp(_:)), mine: true)
         NSApp.helpMenu = help
 
         return bar

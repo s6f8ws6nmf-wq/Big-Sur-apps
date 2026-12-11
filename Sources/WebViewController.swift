@@ -16,8 +16,15 @@ final class WebViewController: NSViewController, WKNavigationDelegate, WKUIDeleg
     private(set) var webView: WKWebView!
     var onChats: ((Bool, [ChatItem]) -> Void)?
     var onTitle: ((String) -> Void)?
+    /// Short status for the window subtitle while the app repairs the connection ("" = none).
+    var onStatus: ((String) -> Void)?
     private var titleObservation: NSKeyValueObservation?
     private var retryTimer: Timer?
+
+    /// HTTP status of the last main-frame response from WhatsApp.
+    private var mainStatus = 0
+    /// How many repair steps were tried since WhatsApp last loaded correctly.
+    private var repairStep = 0
 
     override func loadView() {
         let config = WKWebViewConfiguration()
@@ -32,7 +39,7 @@ final class WebViewController: NSViewController, WKNavigationDelegate, WKUIDeleg
             if let src = Self.loadScript(name) {
                 ucc.addUserScript(WKUserScript(source: src, injectionTime: .atDocumentStart, forMainFrameOnly: true))
             } else {
-                NSLog("WhatsSur: missing %@.js in app bundle", name)
+                NSLog("WhatsApp Big Sur: missing %@.js in app bundle", name)
             }
         }
         let proxy = WeakScriptHandler(self)
@@ -50,6 +57,8 @@ final class WebViewController: NSViewController, WKNavigationDelegate, WKUIDeleg
         web.pageZoom = CGFloat(Settings.pageZoom)
         Self.disableOcclusionThrottling(web)
         webView = web
+        NSLog("WhatsApp Big Sur: WebKit branch %@, User-Agent #%ld: %@",
+              WebKitInfo.branch.map { String($0) } ?? "?", Settings.userAgentIndex, Settings.userAgent ?? "(WebKit default)")
 
         // Container so the page starts below the unified toolbar (safe area).
         let container = NSView(frame: web.frame)
@@ -66,7 +75,26 @@ final class WebViewController: NSViewController, WKNavigationDelegate, WKUIDeleg
         titleObservation = web.observe(\.title, options: [.new]) { [weak self] wv, _ in
             self?.onTitle?(wv.title ?? "")
         }
-        web.load(URLRequest(url: Self.home))
+        web.load(Self.request(Self.home))
+    }
+
+    /// Request for a WhatsApp page. On WebKit older than Safari 16.4 it adds the fetch-metadata
+    /// headers that current browsers send with every page load (and Safari 16.4+ sends itself),
+    /// so the request looks like it comes from the browser the User-Agent names.
+    static func request(_ url: URL) -> URLRequest {
+        var r = URLRequest(url: url)
+        if WebKitInfo.lacksFetchMetadata && Settings.userAgent != nil {
+            r.setValue("document", forHTTPHeaderField: "Sec-Fetch-Dest")
+            r.setValue("navigate", forHTTPHeaderField: "Sec-Fetch-Mode")
+            r.setValue("none", forHTTPHeaderField: "Sec-Fetch-Site")
+            r.setValue("?1", forHTTPHeaderField: "Sec-Fetch-User")
+        }
+        return r
+    }
+
+    private func loadHome() {
+        retryTimer?.invalidate()
+        webView.load(Self.request(Self.home))
     }
 
     private static func loadScript(_ name: String) -> String? {
@@ -89,7 +117,101 @@ final class WebViewController: NSViewController, WKNavigationDelegate, WKUIDeleg
         if webView.url?.host?.hasSuffix("whatsapp.com") == true {
             webView.reload()
         } else {
-            webView.load(URLRequest(url: Self.home))
+            loadHome()
+        }
+    }
+
+    // MARK: - Repairing "Sorry, something went wrong"
+
+    /// Runs after each WhatsApp page load: is it the real WhatsApp app, or WhatsApp's error page?
+    private static let pageCheckJS = """
+    (function () {
+      var text = ((document.body && document.body.innerText) || '') + ' ' + document.title;
+      return {
+        app: !!document.getElementById('app'),
+        error: /something went wrong|nie(č|c)o sa pokazilo|n(ě|e)co se pokazilo|we.re working on getting this fixed/i.test(text)
+      };
+    })()
+    """
+
+    private func checkLoadedPage() {
+        guard let url = webView.url, Self.isWhatsApp(url) else { return }
+        let status = mainStatus
+        webView.evaluateJavaScript(Self.pageCheckJS) { [weak self] result, _ in
+            guard let self = self else { return }
+            let r = result as? [String: Any] ?? [:]
+            let hasApp = (r["app"] as? NSNumber)?.boolValue ?? false
+            let errorText = (r["error"] as? NSNumber)?.boolValue ?? false
+            if !hasApp && (errorText || status >= 400) {
+                NSLog("WhatsApp Big Sur: WhatsApp error page (HTTP %ld) with User-Agent #%ld", status, Settings.userAgentIndex)
+                self.repair()
+            } else if hasApp {
+                if self.repairStep > 0 {
+                    NSLog("WhatsApp Big Sur: WhatsApp loads again with User-Agent #%ld", Settings.userAgentIndex)
+                }
+                self.repairStep = 0
+                self.onStatus?("")
+            }
+        }
+    }
+
+    /// Step by step: 1) throw away cookies, cache and service worker (keeps the login),
+    /// 2+) try the next browser identity, last) explain and try again in a minute.
+    private func repair() {
+        repairStep += 1
+        let candidates = Settings.userAgentCandidates
+        if repairStep == 1 {
+            onStatus?("Opravujem pripojenie…")
+            Self.clearWhatsAppData(keepLogin: true) { [weak self] in self?.loadHome() }
+        } else if repairStep <= candidates.count {
+            onStatus?("Opravujem pripojenie (\(repairStep)/\(candidates.count))…")
+            let next = (Settings.userAgentIndex + 1) % candidates.count
+            Settings.userAgentIndex = next
+            webView.customUserAgent = candidates[next]
+            NSLog("WhatsApp Big Sur: trying User-Agent #%ld: %@", next, candidates[next] ?? "(WebKit default)")
+            Self.clearWhatsAppData(keepLogin: true) { [weak self] in self?.loadHome() }
+        } else {
+            repairStep = 0
+            onStatus?("WhatsApp nedostupný")
+            showMessage(title: "WhatsApp hlási chybu",
+                        text: "Server WhatsAppu odpovedal „Sorry, something went wrong“ a automatická oprava nepomohla. " +
+                              "Môže ísť o dočasný výpadok na strane WhatsAppu. Ak to trvá dlhšie, použi menu " +
+                              "Zobraziť → Vymazať údaje WhatsAppu a načítať znova.",
+                        retry: 60)
+        }
+    }
+
+    /// Removes WhatsApp's website data. keepLogin = keep IndexedDB/localStorage, where WhatsApp
+    /// keeps the linked-device login; everything else (cookies, caches, service worker) goes.
+    static func clearWhatsAppData(keepLogin: Bool, completion: @escaping () -> Void) {
+        let store = WKWebsiteDataStore.default()
+        var types = WKWebsiteDataStore.allWebsiteDataTypes()
+        if keepLogin {
+            types.remove(WKWebsiteDataTypeIndexedDBDatabases)
+            types.remove(WKWebsiteDataTypeLocalStorage)
+            types.remove(WKWebsiteDataTypeSessionStorage)
+        }
+        store.fetchDataRecords(ofTypes: types) { records in
+            let mine = records.filter {
+                let n = $0.displayName.lowercased()
+                return n.contains("whatsapp") || n == "wa.me"
+            }
+            store.removeData(ofTypes: types, for: mine) {
+                NSLog("WhatsApp Big Sur: cleared %@ data of %ld site(s)", keepLogin ? "temporary" : "all", mine.count)
+                completion()
+            }
+        }
+    }
+
+    /// Menu "Vymazať údaje WhatsAppu a načítať znova" – full reset, the user signs in again.
+    func resetAndReload() {
+        repairStep = 0
+        Settings.userAgentIndex = 0
+        webView.customUserAgent = Settings.userAgent
+        onStatus?("Vymazávam údaje…")
+        Self.clearWhatsAppData(keepLogin: false) { [weak self] in
+            self?.onStatus?("")
+            self?.loadHome()
         }
     }
 
@@ -189,7 +311,7 @@ final class WebViewController: NSViewController, WKNavigationDelegate, WKUIDeleg
 
     private func js(_ source: String) {
         webView.evaluateJavaScript(source) { _, error in
-            if let error = error { NSLog("WhatsSur JS error: %@", error.localizedDescription) }
+            if let error = error { NSLog("WhatsApp Big Sur JS error: %@", error.localizedDescription) }
         }
     }
 
@@ -218,7 +340,7 @@ final class WebViewController: NSViewController, WKNavigationDelegate, WKUIDeleg
             guard let body = message.body as? [String: Any] else { return }
             DownloadManager.shared.handlePage(body)
         case "wsLog":
-            NSLog("WhatsSur page: %@", String(describing: message.body))
+            NSLog("WhatsApp Big Sur page: %@", String(describing: message.body))
         default:
             break
         }
@@ -271,6 +393,10 @@ final class WebViewController: NSViewController, WKNavigationDelegate, WKUIDeleg
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
                  decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
         var attachment = false
+        if navigationResponse.isForMainFrame, let http = navigationResponse.response as? HTTPURLResponse,
+           let url = http.url, Self.isWhatsApp(url) {
+            mainStatus = http.statusCode
+        }
         if let http = navigationResponse.response as? HTTPURLResponse,
            let disposition = http.value(forHTTPHeaderField: "Content-Disposition") {
             attachment = disposition.lowercased().contains("attachment")
@@ -303,6 +429,7 @@ final class WebViewController: NSViewController, WKNavigationDelegate, WKUIDeleg
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         retryTimer?.invalidate()
         applySettings()
+        checkLoadedPage()
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
@@ -317,26 +444,30 @@ final class WebViewController: NSViewController, WKNavigationDelegate, WKUIDeleg
         let ns = error as NSError
         if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return }
         if ns.domain == "WebKitErrorDomain" && (ns.code == 102 || ns.code == 204) { return }
-        let message = ns.localizedDescription
-            .replacingOccurrences(of: "&", with: "&amp;")
-            .replacingOccurrences(of: "<", with: "&lt;")
+        showMessage(title: "WhatsApp sa nepodarilo načítať", text: ns.localizedDescription, retry: 10)
+    }
+
+    private func showMessage(title: String, text: String, retry seconds: Int) {
+        func esc(_ s: String) -> String {
+            s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+        }
         let html = """
         <!doctype html><html><head><meta charset="utf-8"><style>
         body{font:14px -apple-system,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;color:#444;background:#f0f2f5}
         @media (prefers-color-scheme: dark){body{background:#111b21;color:#ccc}}
-        div{text-align:center;max-width:420px} button{font-size:14px;padding:6px 18px;margin-top:12px}
-        </style></head><body><div><h2>WhatsApp sa nepodarilo načítať</h2><p>\(message)</p>
-        <p>Skúsim to znova o 10 sekúnd…</p><button onclick="location.href='https://web.whatsapp.com/'">Skúsiť hneď</button></div></body></html>
+        div{text-align:center;max-width:460px} button{font-size:14px;padding:6px 18px;margin-top:12px}
+        </style></head><body><div><h2>\(esc(title))</h2><p>\(esc(text))</p>
+        <p>Skúsim to znova o \(seconds) sekúnd…</p><button onclick="location.href='https://web.whatsapp.com/'">Skúsiť hneď</button></div></body></html>
         """
         webView.loadHTMLString(html, baseURL: nil)
         retryTimer?.invalidate()
-        retryTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: false) { [weak self] _ in
-            self?.webView.load(URLRequest(url: Self.home))
+        retryTimer = Timer.scheduledTimer(withTimeInterval: TimeInterval(seconds), repeats: false) { [weak self] _ in
+            self?.loadHome()
         }
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        webView.load(URLRequest(url: Self.home))
+        loadHome()
     }
 
     // MARK: - UI delegate
@@ -348,7 +479,7 @@ final class WebViewController: NSViewController, WKNavigationDelegate, WKUIDeleg
         if scheme == "blob" || scheme == "data" {
             js("window.__wsur && window.__wsur.saveURL(\(Self.jsString(url.absoluteString)), '')")
         } else if Self.isWhatsApp(url) && url.host?.lowercased() == "web.whatsapp.com" {
-            webView.load(URLRequest(url: url))
+            webView.load(Self.request(url))
         } else if scheme == "http" || scheme == "https" || scheme == "mailto" {
             NSWorkspace.shared.open(url)
         }

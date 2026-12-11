@@ -1,12 +1,14 @@
 #!/bin/bash
-# Builds WhatsSur.app (universal: Intel + Apple Silicon, runs on macOS 11 Big Sur and newer).
+# Builds "WhatsApp Big Sur.app" (universal: Intel + Apple Silicon, runs on macOS 11 Big Sur and newer).
 # Needs only the Xcode Command Line Tools:  xcode-select --install
-# Usage:  ./build.sh            → build/WhatsSur.app + build/WhatsSur.zip
+# Usage:  ./build.sh            → "build/WhatsApp Big Sur.app" + build/WhatsApp-Big-Sur.zip
 #         ARCHS="x86_64" ./build.sh   (only one architecture, e.g. on an old toolchain)
 set -euo pipefail
 cd "$(dirname "$0")"
 
-APP=WhatsSur
+APP="WhatsApp Big Sur"      # bundle / display name
+EXE=WhatsAppBigSur          # executable inside the bundle (CFBundleExecutable)
+ZIP=WhatsApp-Big-Sur.zip
 MIN_OS=11.0
 ARCHS="${ARCHS:-x86_64 arm64}"
 OUT=build
@@ -27,11 +29,11 @@ for ARCH in $ARCHS; do
     -target "$ARCH-apple-macos$MIN_OS" \
     -framework Cocoa -framework WebKit -framework UserNotifications \
     Sources/*.swift \
-    -o "$OUT/$APP-$ARCH"
-  BINARIES+=("$OUT/$APP-$ARCH")
+    -o "$OUT/$EXE-$ARCH"
+  BINARIES+=("$OUT/$EXE-$ARCH")
 done
 
-lipo -create "${BINARIES[@]}" -output "$BUNDLE/Contents/MacOS/$APP"
+lipo -create "${BINARIES[@]}" -output "$BUNDLE/Contents/MacOS/$EXE"
 rm -f "${BINARIES[@]}"
 
 cp Resources/Info.plist "$BUNDLE/Contents/Info.plist"
@@ -52,8 +54,8 @@ codesign --force --deep --sign - --timestamp=none "$BUNDLE"
 codesign --verify --verbose "$BUNDLE"
 
 echo "==> Architectures / minimum OS"
-lipo -info "$BUNDLE/Contents/MacOS/$APP"
-otool -l "$BUNDLE/Contents/MacOS/$APP" | grep -A3 LC_BUILD_VERSION | grep -E "minos|platform" || true
+lipo -info "$BUNDLE/Contents/MacOS/$EXE"
+otool -l "$BUNDLE/Contents/MacOS/$EXE" | grep -A3 LC_BUILD_VERSION | grep -E "minos|platform" || true
 
-ditto -c -k --sequesterRsrc --keepParent "$BUNDLE" "$OUT/$APP.zip"
-echo "==> Done: $BUNDLE  and  $OUT/$APP.zip"
+ditto -c -k --sequesterRsrc --keepParent "$BUNDLE" "$OUT/$ZIP"
+echo "==> Done: $BUNDLE  and  $OUT/$ZIP"

@@ -14,13 +14,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     private var lastUnread: [String: Int] = [:]
     private var baselineReady = false
     private var titleBadge: Int?
+    private var chatSubtitle = ""
+    private var repairStatus = ""
 
     init() {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1220, height: 800),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false)
-        window.title = "WhatsSur"
+        window.title = AppInfo.name
         window.minSize = NSSize(width: 760, height: 500)
         super.init(window: window)
 
@@ -54,6 +56,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         sidebar.onSearch = { [weak self] text in self?.web.searchChats(text) }
         web.onChats = { [weak self] loggedIn, chats in self?.handleChats(loggedIn: loggedIn, chats: chats) }
         web.onTitle = { [weak self] title in self?.handlePageTitle(title) }
+        web.onStatus = { [weak self] status in
+            self?.repairStatus = status
+            self?.updateSubtitle()
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -89,11 +95,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         sidebar.update(loggedIn: loggedIn, chats: chats)
 
         let selected = chats.first(where: { $0.selected })
-        window?.title = selected?.name ?? "WhatsSur"
+        window?.title = selected?.name ?? AppInfo.name
 
         let total = chats.reduce(0) { $0 + $1.unread }
         let unreadChats = chats.filter { $0.unread > 0 }.count
-        window?.subtitle = !loggedIn ? "Prihlásenie" : (unreadChats == 0 ? "" : "\(unreadChats) neprečítané")
+        chatSubtitle = !loggedIn ? "Prihlásenie" : (unreadChats == 0 ? "" : "\(unreadChats) neprečítané")
+        updateSubtitle()
         if titleBadge == nil {
             NSApp.dockTile.badgeLabel = total > 0 ? "\(total)" : nil
         }
@@ -113,6 +120,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         }
         for chat in chats { lastUnread[chat.name] = chat.unread }
         baselineReady = true
+    }
+
+    private func updateSubtitle() {
+        window?.subtitle = repairStatus.isEmpty ? chatSubtitle : repairStatus
     }
 
     private func handlePageTitle(_ title: String) {

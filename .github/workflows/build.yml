@@ -1,4 +1,4 @@
-name: Build WhatsSur
+name: Build WhatsApp Big Sur
 
 on:
   push:
@@ -27,7 +27,7 @@ jobs:
 
       - name: Verify minimum macOS is 11.0 for every architecture
         run: |
-          BIN=build/WhatsSur.app/Contents/MacOS/WhatsSur
+          BIN="build/WhatsApp Big Sur.app/Contents/MacOS/WhatsAppBigSur"
           for a in x86_64 arm64; do
             minos=$(otool -arch $a -l "$BIN" | awk '/LC_BUILD_VERSION/{f=1} f&&/minos/{print $2; exit}')
             echo "$a minos=$minos"
@@ -40,18 +40,18 @@ jobs:
       - name: Smoke test (launch for 25 s, screenshot)
         continue-on-error: true
         run: |
-          open build/WhatsSur.app
+          open "build/WhatsApp Big Sur.app"
           sleep 25
           screencapture -x build/screenshot.png || true
-          pgrep -x WhatsSur && echo "WhatsSur is running ✔"
-          pkill -x WhatsSur || true
-          log show --last 2m --predicate 'process == "WhatsSur"' --style compact | grep -i "whatssur" | tail -40 || true
+          pgrep -x WhatsAppBigSur && echo "WhatsApp Big Sur is running ✔"
+          pkill -x WhatsAppBigSur || true
+          log show --last 2m --predicate 'process == "WhatsAppBigSur"' --style compact | grep -i "whatsapp big sur" | tail -60 || true
 
       - uses: actions/upload-artifact@v4
         with:
-          name: WhatsSur
+          name: WhatsApp-Big-Sur
           path: |
-            build/WhatsSur.zip
+            build/WhatsApp-Big-Sur.zip
             build/screenshot.png
           if-no-files-found: warn
 
@@ -61,7 +61,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release delete latest --yes --cleanup-tag 2>/dev/null || true
-          gh release create latest build/WhatsSur.zip \
+          gh release create latest build/WhatsApp-Big-Sur.zip \
             --target "$GITHUB_SHA" \
-            --title "WhatsSur – najnovšia verzia" \
-            --notes "Automaticky zostavené z vetvy ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). Stiahni WhatsSur.zip, rozbaľ a presuň WhatsSur.app do Aplikácií. Postup je v README."
+            --title "WhatsApp Big Sur – najnovšia verzia" \
+            --notes "Automaticky zostavené z vetvy ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). Stiahni WhatsApp-Big-Sur.zip, rozbaľ a presuň WhatsApp Big Sur.app do Aplikácií. Postup je v README."

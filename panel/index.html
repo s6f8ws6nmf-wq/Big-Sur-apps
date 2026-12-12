@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="sk"><head><meta charset="utf-8">
+<style>
+:root{color-scheme:light dark;--bg:#f0f2f5;--ink:#111b21;--mute:#667781;--hov:#e4e7ea;--on:#d9fdd3;--acc:#00a884;--rule:#d1d7db}
+@media (prefers-color-scheme:dark){:root{--bg:#111b21;--ink:#e9edef;--mute:#8696a0;--hov:#202c33;--on:#005c4b;--rule:#2a3942}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px -apple-system,system-ui,sans-serif;display:flex;flex-direction:column;height:100vh;user-select:none;-webkit-user-select:none}
+header{display:flex;align-items:center;justify-content:space-between;padding:12px 12px 8px;font-weight:600;font-size:12px;letter-spacing:.06em;color:var(--mute);text-transform:uppercase}
+header button{all:unset;cursor:pointer;padding:2px 8px;border-radius:6px;font-size:16px;line-height:1.2;color:var(--mute)}
+header button:hover{background:var(--hov)}
+#add{margin:0 10px 8px;padding:8px 10px;border:1px dashed var(--rule);border-radius:10px;cursor:pointer;color:var(--acc);font-weight:600;text-align:center}
+#add:hover{background:var(--hov)}#add.off{opacity:.4;cursor:default}
+#list{flex:1;overflow:auto;padding:0 6px 10px}
+.it{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:10px;cursor:pointer;position:relative}
+.it:hover{background:var(--hov)}.it.cur{background:var(--on)}
+.it.drag{opacity:.4}.it.over{box-shadow:0 -2px 0 var(--acc)}
+.av{flex:none;width:36px;height:36px;border-radius:50%;background:#6b7c85;color:#fff;display:grid;place-items:center;font-weight:600;overflow:hidden}
+.av img{width:100%;height:100%;object-fit:cover}
+.nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+.bd{flex:none;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--acc);color:#fff;font-size:12px;font-weight:600;display:grid;place-items:center}
+.x{flex:none;display:none;width:20px;height:20px;border-radius:50%;text-align:center;line-height:19px;color:var(--mute)}
+.it:hover .x{display:block}.it:hover .bd{display:none}.x:hover{background:var(--rule)}
+.empty{padding:18px 14px;color:var(--mute);line-height:1.5;font-size:13px}
+</style></head><body>
+<header><span>Pripnuté chaty</span><button id="hide" title="Skryť panel (⌃⌘S)">‹</button></header>
+<div id="add" title="Pripne chat, ktorý máš práve otvorený vo WhatsAppe">＋ Pripnúť otvorený chat</div>
+<div id="list"></div>
+<script>
+let st={pins:[],current:'',loggedIn:false};
+const $=s=>document.querySelector(s);
+function draw(){
+  const add=$('#add'); const can=st.loggedIn&&st.current&&!st.pins.some(p=>p.name===st.current);
+  add.classList.toggle('off',!can);
+  add.textContent=st.pins.some(p=>p.name===st.current)?'Tento chat je pripnutý':(st.current?`＋ Pripnúť „${st.current}“`:'＋ Pripnúť otvorený chat');
+  const l=$('#list'); l.innerHTML='';
+  if(!st.pins.length){l.innerHTML='<div class="empty">Zatiaľ nič. Otvor vo WhatsAppe chat a klikni na „Pripnúť“ – potom sa k nemu vrátiš jedným klikom.</div>';return;}
+  st.pins.forEach((p,i)=>{
+    const d=document.createElement('div'); d.className='it'+(p.name===st.current?' cur':''); d.draggable=true; d.title=p.name;
+    const av=document.createElement('div'); av.className='av';
+    if(p.avatar){const im=new Image(); im.src=p.avatar; im.onerror=()=>{av.textContent=(p.name[0]||'?').toUpperCase()}; av.append(im);} else av.textContent=(Array.from(p.name)[0]||'?').toUpperCase();
+    const nm=document.createElement('div'); nm.className='nm'; nm.textContent=p.name;
+    d.append(av,nm);
+    if(p.unread){const b=document.createElement('div'); b.className='bd'; b.textContent=p.unread; d.append(b);}
+    const x=document.createElement('div'); x.className='x'; x.textContent='✕'; x.title='Odopnúť';
+    x.onclick=e=>{e.stopPropagation(); api.unpin(p.name)}; d.append(x);
+    d.onclick=()=>api.open(p.name);
+    d.ondragstart=e=>{e.dataTransfer.setData('text/plain',String(i)); d.classList.add('drag')};
+    d.ondragend=()=>d.classList.remove('drag');
+    d.ondragover=e=>{e.preventDefault(); d.classList.add('over')};
+    d.ondragleave=()=>d.classList.remove('over');
+    d.ondrop=e=>{e.preventDefault(); const from=+e.dataTransfer.getData('text/plain'); api.move(from,i)};
+    l.append(d);
+  });
+}
+$('#add').onclick=()=>{ if(!$('#add').classList.contains('off')) api.pin(); };
+$('#hide').onclick=()=>api.hide();
+api.onState(s=>{st=s;draw()}); draw();
+</script></body></html>

@@ -1,9 +1,12 @@
 'use strict';
-const { app, BrowserWindow, Menu, shell, session, dialog, ipcMain, Notification, nativeTheme } = require('electron');
+const { app, BrowserWindow, WebContentsView, Menu, shell, session, dialog, ipcMain, Notification, nativeTheme } = require('electron');
 const path = require('path');
+const fs = require('fs');
+const bridge = require('./wa-bridge');
+const updater = require('./updater');
 
 const NAME = 'WhatsApp Big Sur';
-const HOME = 'https://web.whatsapp.com/';
+const HOME = process.env.WBS_HOME || 'https://web.whatsapp.com/';   // WBS_HOME iba pre testy
 const PARTITION = 'persist:whatsapp';
 // Chromium 128 (Electron 32) – ohlási sa ako obyčajný Chrome, aby ho WhatsApp Web bral ako podporovaný prehliadač.
 const UA = `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome} Safari/537.36`;
@@ -12,6 +15,14 @@ app.setName(NAME);
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
 let win = null;
+let wa = null;      // WhatsApp Web
+let side = null;    // postranný panel s pripnutými chatmi
+const SIDE_W = 250;
+let settings = { pins: [], side: true };
+let scanData = { loggedIn: false, current: '', chats: {} };
+const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
+function loadSettings() { try { Object.assign(settings, JSON.parse(fs.readFileSync(settingsFile(), 'utf8'))); } catch (_) {} if (!Array.isArray(settings.pins)) settings.pins = []; }
+function saveSettings() { try { fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 1)); } catch (_) {} }
 let quitting = false;
 let retryTimer = null;
 
@@ -47,19 +58,64 @@ function setupSession() {
 
 function loadHome() {
   clearTimeout(retryTimer);
-  if (win && !win.isDestroyed()) win.loadURL(HOME, { userAgent: UA });
+  if (wa && !wa.webContents.isDestroyed()) wa.webContents.loadURL(HOME, { userAgent: UA });
+}
+
+function layout() {
+  if (!win || win.isDestroyed()) return;
+  const [w, h] = win.getContentSize();
+  const sw = settings.side ? SIDE_W : 0;
+  side.setBounds({ x: 0, y: 0, width: sw, height: h });
+  side.setVisible(settings.side);
+  wa.setBounds({ x: sw, y: 0, width: Math.max(0, w - sw), height: h });
+}
+
+function setSide(v) {
+  settings.side = v; saveSettings(); layout(); pushState();
+  const item = Menu.getApplicationMenu() && Menu.getApplicationMenu().getMenuItemById('side');
+  if (item) item.checked = v;
+}
+
+function pushState() {
+  if (!side || side.webContents.isDestroyed()) return;
+  const pins = settings.pins.map((n) => { const c = scanData.chats[n] || {}; return { name: n, unread: c.unread || 0, avatar: c.avatar || settings.avatars && settings.avatars[n] || '' }; });
+  side.webContents.send('state', { pins, current: scanData.current || '', loggedIn: !!scanData.loggedIn });
+}
+
+async function scan() {
+  if (!wa || wa.webContents.isDestroyed() || wa.webContents.isLoading()) return;
+  try {
+    const r = await wa.webContents.executeJavaScript(bridge.scan);
+    if (r && typeof r === 'object') {
+      scanData = r;
+      // zapamätať si fotky pripnutých chatov
+      let ch = false; settings.avatars = settings.avatars || {};
+      for (const n of settings.pins) { const a = r.chats[n] && r.chats[n].avatar; if (a && settings.avatars[n] !== a) { settings.avatars[n] = a; ch = true; } }
+      if (ch) saveSettings();
+      pushState();
+    }
+  } catch (_) {}
 }
 
 function createWindow() {
   win = new BrowserWindow({
     width: 1220, height: 800, minWidth: 760, minHeight: 500,
     title: NAME, backgroundColor: nativeTheme.shouldUseDarkColors ? '#111b21' : '#f0f2f5',
-    webPreferences: {
-      partition: PARTITION, preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true, nodeIntegration: false, sandbox: false, spellcheck: true,
-    },
   });
-  const wc = win.webContents;
+  wa = new WebContentsView({ webPreferences: {
+    partition: PARTITION, preload: path.join(__dirname, 'preload.js'),
+    contextIsolation: true, nodeIntegration: false, sandbox: false, spellcheck: true,
+  } });
+  side = new WebContentsView({ webPreferences: {
+    preload: path.join(__dirname, 'panel', 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true,
+  } });
+  win.contentView.addChildView(side);
+  win.contentView.addChildView(wa);
+  side.webContents.loadFile(path.join(__dirname, 'panel', 'index.html'));
+  win.on('resize', layout);
+  win.on('enter-full-screen', layout); win.on('leave-full-screen', layout);
+  layout();
+  const wc = wa.webContents;
   wc.setUserAgent(UA);
 
   // Externé odkazy do bežného prehliadača, WhatsApp zostáva v okne
@@ -88,16 +144,46 @@ function createWindow() {
   });
   wc.on('render-process-gone', () => loadHome());
 
+  wc.on('context-menu', (e, p) => {
+    const items = [];
+    if (p.linkURL) items.push({ label: 'Otvoriť odkaz v prehliadači', click: () => shell.openExternal(p.linkURL) }, { label: 'Kopírovať odkaz', click: () => require('electron').clipboard.writeText(p.linkURL) }, { type: 'separator' });
+    if (p.isEditable) items.push({ role: 'cut', label: 'Vystrihnúť' }, { role: 'copy', label: 'Kopírovať' }, { role: 'paste', label: 'Vložiť' }, { role: 'selectAll', label: 'Vybrať všetko' });
+    else if (p.selectionText) items.push({ role: 'copy', label: 'Kopírovať' });
+    if (items.length) Menu.buildFromTemplate(items).popup({ window: win });
+  });
+
   // Zatvorenie okna ho iba skryje – WhatsApp ostane pripojený a notifikuje (⌘Q ukončí)
   win.on('close', (e) => { if (!quitting) { e.preventDefault(); win.hide(); } });
   loadHome();
+  setInterval(scan, 2500);
 }
 
 function showWindow() {
   if (!win || win.isDestroyed()) createWindow();
   if (win.isMinimized()) win.restore();
-  win.show(); win.focus();
+  win.show(); if (wa) wa.webContents.focus();
 }
+
+async function pinCurrent() {
+  await scan();
+  const n = scanData.current;
+  if (n && !settings.pins.includes(n)) { settings.pins.push(n); saveSettings(); if (!settings.side) setSide(true); pushState(); }
+}
+
+ipcMain.on('panel:ready', pushState);
+ipcMain.on('panel:pin', pinCurrent);
+ipcMain.on('panel:hide', () => setSide(false));
+ipcMain.on('panel:unpin', (e, n) => { settings.pins = settings.pins.filter((x) => x !== n); saveSettings(); pushState(); });
+ipcMain.on('panel:move', (e, from, to) => {
+  if (!(from >= 0 && from < settings.pins.length && to >= 0 && to < settings.pins.length)) return;
+  const [x] = settings.pins.splice(from, 1); settings.pins.splice(to, 0, x); saveSettings(); pushState();
+});
+ipcMain.on('panel:open', async (e, name) => {
+  if (!wa) return;
+  try { await wa.webContents.executeJavaScript(bridge.open(String(name))); } catch (_) {}
+  wa.webContents.focus();
+  setTimeout(scan, 400);
+});
 
 async function resetData() {
   const r = await dialog.showMessageBox(win, {
@@ -115,6 +201,7 @@ function buildMenu() {
   const t = [
     { label: NAME, submenu: [
       { role: 'about', label: `O aplikácii ${NAME}` }, { type: 'separator' },
+      { label: 'Hľadať aktualizácie…', click: () => updater.check(true) },
       { label: 'Vymazať údaje WhatsAppu a načítať znova…', accelerator: 'Alt+Shift+CmdOrCtrl+R', click: resetData },
       { type: 'separator' },
       { role: 'hide', label: `Skryť ${NAME}` }, { role: 'hideOthers', label: 'Skryť ostatné' }, { role: 'unhide', label: 'Zobraziť všetko' },
@@ -124,7 +211,10 @@ function buildMenu() {
       { role: 'cut', label: 'Vystrihnúť' }, { role: 'copy', label: 'Kopírovať' }, { role: 'paste', label: 'Vložiť' },
       { role: 'pasteAndMatchStyle', label: 'Vložiť ako čistý text' }, { role: 'selectAll', label: 'Vybrať všetko' } ] },
     { label: 'Zobraziť', submenu: [
-      { label: 'Obnoviť', accelerator: 'CmdOrCtrl+R', click: () => win && win.webContents.reload() },
+      { id: 'side', label: 'Panel s pripnutými chatmi', type: 'checkbox', checked: settings.side, accelerator: 'Ctrl+CmdOrCtrl+S', click: (m) => setSide(m.checked) },
+      { label: 'Pripnúť otvorený chat', accelerator: 'CmdOrCtrl+D', click: pinCurrent },
+      { type: 'separator' },
+      { label: 'Obnoviť', accelerator: 'CmdOrCtrl+R', click: () => wa && wa.webContents.reload() },
       { type: 'separator' },
       { role: 'resetZoom', label: 'Skutočná veľkosť' }, { role: 'zoomIn', label: 'Zväčšiť' }, { role: 'zoomOut', label: 'Zmenšiť' },
       { type: 'separator' }, { role: 'togglefullscreen', label: 'Celá obrazovka' },
@@ -143,7 +233,9 @@ ipcMain.on('wbs:show', showWindow);
 app.on('window-all-closed', () => { /* ostáva bežať */ });
 
 app.whenReady().then(() => {
+  loadSettings();
   setupSession();
   buildMenu();
   createWindow();
+  updater.init({ win: () => win, name: NAME, beforeQuit: () => { quitting = true; } });
 });

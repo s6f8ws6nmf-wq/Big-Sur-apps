@@ -14,6 +14,11 @@ Dnešný WhatsApp Web so Safari 14/15 (aj WebKit `16611…`) nefunguje a ukazuje
 - Zatvorením okna (⌘W) aplikácia beží ďalej a stále upozorňuje; úplne ju ukončíš cez ⌘Q.
 - Sťahovanie súborov do priečinka **Stiahnuté**, posielanie súborov (spinka / pretiahnutie), mikrofón, kamera.
 - Odkazy z chatov sa otvárajú vo vašom bežnom prehliadači.
+- **Panel s pripnutými chatmi** vľavo: otvor chat vo WhatsAppe → „＋ Pripnúť“ (alebo ⌘D). Klik na pripnutý chat ho otvorí,
+  vidíš počet neprečítaných, poradie meníš ťahaním, ✕ odopne. Panel schováš tlačidlom ‹ alebo ⌃⌘S (Zobraziť → Panel s pripnutými chatmi).
+- **Automatické aktualizácie**: appka sama zistí novú verziu (pri štarte a každé 4 hodiny), ponúkne „Aktualizovať teraz“,
+  stiahne ju, vymení a znova spustí. Ručne: menu *WhatsApp Big Sur → Hľadať aktualizácie…*.
+  (Vyžaduje, aby bola stránka vydaní na GitHube verejná.)
 
 ## Inštalácia
 1. Stiahni z **[Releases → latest](https://github.com/s6f8ws6nmf-wq/Big-Sur-apps/releases/tag/latest)**:
@@ -31,7 +36,7 @@ Dnešný WhatsApp Web so Safari 14/15 (aj WebKit `16611…`) nefunguje a ukazuje
 Staršie verzie (WhatsSur / Safari) vyhoď do koša.
 
 ## Skratky
-⌘R obnoviť · ⌘+ / ⌘- / ⌘0 veľkosť · ⌘W skryť okno · ⌘Q ukončiť · **⌥⇧⌘R** vymazať údaje a prihlásiť sa nanovo (pri problémoch).
+⌘D pripnúť chat · ⌃⌘S panel · ⌘R obnoviť · ⌘+ / ⌘- / ⌘0 veľkosť · ⌘W skryť okno · ⌘Q ukončiť · **⌥⇧⌘R** vymazať údaje a prihlásiť sa nanovo (pri problémoch).
 
 ## Zostavenie
 Každý push zostaví aplikáciu v GitHub Actions a zverejní ju v Releases → latest.

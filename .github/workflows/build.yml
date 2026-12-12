@@ -20,8 +20,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
+      - name: Verzia = 2.0.<číslo behu> (každý push je nová verzia pre automatické aktualizácie)
+        run: |
+          npm pkg set version=2.0.${{ github.run_number }}
+          echo "VERSION=2.0.${{ github.run_number }}" >> $GITHUB_ENV
       - run: npm install --no-audit --no-fund
-      - run: node --check main.js && node --check preload.js
+      - run: for f in main.js preload.js updater.js wa-bridge.js panel/preload.js; do node --check $f; done
 
       - name: Pack (Intel + Apple Silicon)
         run: node scripts/pack.js x64,arm64
@@ -37,7 +41,7 @@ jobs:
             codesign --verify --verbose "$app"
             st="stage-$a"; rm -rf "$st"; mkdir "$st"; cp -R "$app" "$st/"; ln -s /Applications "$st/Applications"
             hdiutil create -volname "WhatsApp Big Sur" -srcfolder "$st" -ov -format UDZO "out/WhatsApp-Big-Sur-$n.dmg"
-            ditto -c -k --keepParent "$app" "out/WhatsApp-Big-Sur-$n.zip"
+            ditto -c -k --keepParent "$app" "out/WhatsApp-Big-Sur-$VERSION-$n.zip"
           done
           ls -la out
           echo "Minimum macOS (Intel):"
@@ -64,8 +68,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release delete latest --yes --cleanup-tag 2>/dev/null || true
-          gh release create latest out/WhatsApp-Big-Sur-Intel.dmg out/WhatsApp-Big-Sur-Intel.zip \
-            out/WhatsApp-Big-Sur-AppleSilicon.dmg out/WhatsApp-Big-Sur-AppleSilicon.zip \
+          gh release create latest out/WhatsApp-Big-Sur-Intel.dmg out/WhatsApp-Big-Sur-$VERSION-Intel.zip \
+            out/WhatsApp-Big-Sur-AppleSilicon.dmg out/WhatsApp-Big-Sur-$VERSION-AppleSilicon.zip \
             --target "$GITHUB_SHA" \
             --title "WhatsApp Big Sur – najnovšia verzia" \
-            --notes "Automaticky zostavené z vetvy ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). Intel Mac (aj 12\" MacBook) = Intel, Mac s čipom M1/M2/M3 = AppleSilicon. Postup je v README."
+            --notes "Verzia $VERSION. Automaticky zostavené z vetvy ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). Intel Mac (aj 12\" MacBook) = Intel, Mac s čipom M1/M2/M3 = AppleSilicon. Postup je v README."

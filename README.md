@@ -18,7 +18,8 @@ Dnešný WhatsApp Web so Safari 14/15 (aj WebKit `16611…`) nefunguje a ukazuje
   vidíš počet neprečítaných, poradie meníš ťahaním, ✕ odopne. Panel schováš tlačidlom ‹ alebo ⌃⌘S (Zobraziť → Panel s pripnutými chatmi).
 - **Automatické aktualizácie**: appka sama zistí novú verziu (pri štarte a každé 4 hodiny), ponúkne „Aktualizovať teraz“,
   stiahne ju, vymení a znova spustí. Ručne: menu *WhatsApp Big Sur → Hľadať aktualizácie…*.
-  (Vyžaduje, aby bola stránka vydaní na GitHube verejná.)
+  Repozitár je súkromný, preto appka číta vydania cez GitHub API s read-only kľúčom (fine-grained token, Contents: Read-only
+  pre tento repozitár), ktorý sa pri zostavení vloží zo secretu `UPDATE_TOKEN` (Settings → Secrets and variables → Actions). Bez neho musí byť repozitár verejný.
 
 ## Inštalácia
 1. Stiahni z **[Releases → latest](https://github.com/s6f8ws6nmf-wq/Big-Sur-apps/releases/tag/latest)**:

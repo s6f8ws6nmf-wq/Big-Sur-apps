@@ -5,3 +5,4 @@ node_modules/
 legacy-swift/build/
 .DS_Store
 *.xcuserstate
+update-token.txt

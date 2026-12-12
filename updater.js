@@ -19,19 +19,37 @@ const parts = (v) => String(v).split('.').map((x) => parseInt(x, 10) || 0);
 function newer(a, b) { const x = parts(a), y = parts(b); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; }
 function bundlePath() { const p = path.resolve(process.execPath, '..', '..', '..'); return p.endsWith('.app') ? p : null; }
 
+// Súkromný repozitár (ako v TC Loggeri): read-only token (Contents: Read) sa pri zostavení uloží do appky zo secretu UPDATE_TOKEN
+// (súbor update-token.txt, nie je v repozitári). Bez neho appka skúša verejný prístup.
+const TOKEN = (() => { try { return fs.readFileSync(path.join(app.getAppPath(), 'update-token.txt'), 'utf8').trim(); } catch (_) { return ''; } })();
+const hdr = (accept) => Object.assign({ Accept: accept || 'application/vnd.github+json', 'User-Agent': 'WhatsApp-Big-Sur' }, TOKEN ? { Authorization: 'Bearer ' + TOKEN } : {});
+
+// asset API URL → krátkodobá podpísaná URL (GitHub odpovie presmerovaním; netreba token)
+function signedUrl(apiUrl) {
+  return new Promise((resolve, reject) => {
+    const req = net.request({ url: apiUrl, redirect: 'manual' });
+    for (const [k, v] of Object.entries(hdr('application/octet-stream'))) req.setHeader(k, v);
+    req.on('redirect', (_c, _m, url) => { resolve(url); try { req.abort(); } catch (_) {} });
+    req.on('response', (res) => reject(new Error('GitHub HTTP ' + res.statusCode)));
+    req.on('error', reject);
+    req.end();
+  });
+}
+
 async function latest() {
-  const r = await net.fetch(API, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'WhatsApp-Big-Sur' } });
-  if (r.status === 404) { const e = new Error('private'); e.code = 404; throw e; }
+  const r = await net.fetch(API + '?t=' + Date.now(), { headers: hdr(), cache: 'no-store' });
+  if (r.status === 404 || r.status === 401) { const e = new Error('private'); e.code = 404; throw e; }
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const j = await r.json();
   for (const a of j.assets || []) {
     const m = new RegExp(`^WhatsApp-Big-Sur-(\\d+\\.\\d+\\.\\d+)-${ARCH}\\.zip$`).exec(a.name);
-    if (m) return { version: m[1], url: a.browser_download_url, size: a.size };
+    if (m) return { version: m[1], url: TOKEN ? a.url : a.browser_download_url, api: !!TOKEN, size: a.size };
   }
   return null;
 }
 
-async function download(url, dest, onProgress) {
+async function download(url, dest, onProgress, api) {
+  if (api) url = await signedUrl(url);
   const r = await net.fetch(url, { headers: { 'User-Agent': 'WhatsApp-Big-Sur' } });
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const total = +r.headers.get('content-length') || 0;
@@ -53,7 +71,7 @@ async function install(info) {
   const w = ctx.win();
   const title = w && w.getTitle();
   try {
-    await download(info.url, zip, (p) => { if (w && !w.isDestroyed()) { w.setProgressBar(p); w.setTitle(`${ctx.name} – sťahujem aktualizáciu ${Math.round(p * 100)} %`); } });
+    await download(info.url, zip, (p) => { if (w && !w.isDestroyed()) { w.setProgressBar(p); w.setTitle(`${ctx.name} – sťahujem aktualizáciu ${Math.round(p * 100)} %`); } }, info.api);
     execFileSync('/usr/bin/ditto', ['-x', '-k', zip, path.join(dir, 'x')]);
     const newApp = path.join(dir, 'x', fs.readdirSync(path.join(dir, 'x')).find((f) => f.endsWith('.app')));
     const plist = fs.readFileSync(path.join(newApp, 'Contents', 'Info.plist'), 'utf8');
@@ -102,7 +120,7 @@ async function check(manual) {
   } catch (e) {
     log('check zlyhal: ' + e.message);
     if (manual) dialog.showMessageBox(ctx.win() || undefined, { type: 'warning', message: 'Aktualizácie sa nepodarilo skontrolovať',
-      detail: e.code === 404 ? 'Stránka vydaní je súkromná – bez prístupu ju appka nevidí.' : e.message });
+      detail: e.code === 404 ? 'Stránka vydaní je súkromná a appka nemá prístupový kľúč (secret UPDATE_TOKEN pri zostavení).' : e.message });
   } finally { busy = false; }
 }
 

@@ -25,6 +25,11 @@ jobs:
           npm pkg set version=2.0.${{ github.run_number }}
           echo "VERSION=2.0.${{ github.run_number }}" >> $GITHUB_ENV
       - run: npm install --no-audit --no-fund
+      - name: Kľúč pre aktualizácie zo súkromného repozitára (secret UPDATE_TOKEN, voliteľný)
+        env:
+          UPDATE_TOKEN: ${{ secrets.UPDATE_TOKEN }}
+        run: |
+          if [ -n "$UPDATE_TOKEN" ]; then printf '%s' "$UPDATE_TOKEN" > update-token.txt; echo "update-token.txt vytvorený"; else echo "bez kľúča (verejný režim)"; fi
       - run: for f in main.js preload.js updater.js wa-bridge.js panel/preload.js; do node --check $f; done
 
       - name: Pack (Intel + Apple Silicon)

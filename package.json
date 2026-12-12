@@ -1,0 +1,13 @@
+{
+  "name": "whatsapp-big-sur",
+  "productName": "WhatsApp Big Sur",
+  "version": "2.0.0",
+  "description": "WhatsApp Web pre macOS Big Sur (vlastný moderný prehliadač Chromium, nezávislý od starého Safari)",
+  "main": "main.js",
+  "license": "MIT",
+  "scripts": { "start": "electron ." },
+  "devDependencies": {
+    "@electron/packager": "18.3.6",
+    "electron": "32.3.3"
+  }
+}

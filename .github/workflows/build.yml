@@ -3,65 +3,69 @@ name: Build WhatsApp Big Sur
 on:
   push:
     branches: ['**']
-    tags: ['v*']
+    paths-ignore: ['legacy-swift/**', 'README.md']
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm install --no-audit --no-fund
+      - run: node --check main.js && node --check preload.js
 
-      - name: Check JavaScript syntax
+      - name: Pack (Intel + Apple Silicon)
+        run: node scripts/pack.js x64,arm64
+
+      - name: Sign (ad-hoc), DMG + ZIP
         run: |
-          node --check Resources/bridge.js
-          node --check Resources/polyfills.js
-
-      - name: Build universal app (macOS 11 Big Sur+)
-        run: ./build.sh
-
-      - name: Verify minimum macOS is 11.0 for every architecture
-        run: |
-          BIN="build/WhatsApp Big Sur.app/Contents/MacOS/WhatsAppBigSur"
-          for a in x86_64 arm64; do
-            minos=$(otool -arch $a -l "$BIN" | awk '/LC_BUILD_VERSION/{f=1} f&&/minos/{print $2; exit}')
-            echo "$a minos=$minos"
-            test "$minos" = "11.0"
+          set -e
+          mkdir -p out
+          for pair in "arm64:AppleSilicon" "x64:Intel"; do
+            a=${pair%%:*}; n=${pair##*:}
+            app="dist/WhatsApp Big Sur-darwin-$a/WhatsApp Big Sur.app"
+            codesign --force --deep -s - "$app"
+            codesign --verify --verbose "$app"
+            st="stage-$a"; rm -rf "$st"; mkdir "$st"; cp -R "$app" "$st/"; ln -s /Applications "$st/Applications"
+            hdiutil create -volname "WhatsApp Big Sur" -srcfolder "$st" -ov -format UDZO "out/WhatsApp-Big-Sur-$n.dmg"
+            ditto -c -k --keepParent "$app" "out/WhatsApp-Big-Sur-$n.zip"
           done
-          # list every symbol from WebKit/AppKit newer than 11.0 that is NOT weak-linked (would crash on Big Sur)
-          echo "Weak imports (only used behind #available checks):"
-          nm -m -arch x86_64 "$BIN" | grep -i "weak external" | grep -iE "webkit|appkit|usernotif" || true
+          ls -la out
+          echo "Minimum macOS (Intel):"
+          otool -l "dist/WhatsApp Big Sur-darwin-x64/WhatsApp Big Sur.app/Contents/MacOS/WhatsApp Big Sur" | grep -A3 LC_BUILD_VERSION | grep minos || true
 
-      - name: Smoke test (launch for 25 s, screenshot)
+      - name: Smoke test (Intel build runs, 20 s)
         continue-on-error: true
         run: |
-          open "build/WhatsApp Big Sur.app"
-          sleep 25
-          screencapture -x build/screenshot.png || true
-          pgrep -x WhatsAppBigSur && echo "WhatsApp Big Sur is running ✔"
-          pkill -x WhatsAppBigSur || true
-          log show --last 2m --predicate 'process == "WhatsAppBigSur"' --style compact | grep -i "whatsapp big sur" | tail -60 || true
+          arch -x86_64 "dist/WhatsApp Big Sur-darwin-x64/WhatsApp Big Sur.app/Contents/MacOS/WhatsApp Big Sur" >out/run.log 2>&1 &
+          sleep 20
+          pgrep -f "WhatsApp Big Sur" >/dev/null && echo "WhatsApp Big Sur is running ✔"
+          screencapture -x out/screenshot.png || true
+          pkill -f "WhatsApp Big Sur" || true
+          tail -20 out/run.log
 
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: WhatsApp-Big-Sur
-          path: |
-            build/WhatsApp-Big-Sur.zip
-            build/screenshot.png
-          if-no-files-found: warn
+          path: out/*
 
       - name: Publish release "latest"
-        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release delete latest --yes --cleanup-tag 2>/dev/null || true
-          gh release create latest build/WhatsApp-Big-Sur.zip \
+          gh release create latest out/WhatsApp-Big-Sur-Intel.dmg out/WhatsApp-Big-Sur-Intel.zip \
+            out/WhatsApp-Big-Sur-AppleSilicon.dmg out/WhatsApp-Big-Sur-AppleSilicon.zip \
             --target "$GITHUB_SHA" \
             --title "WhatsApp Big Sur – najnovšia verzia" \
-            --notes "Automaticky zostavené z vetvy ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). Stiahni WhatsApp-Big-Sur.zip, rozbaľ a presuň WhatsApp Big Sur.app do Aplikácií. Postup je v README."
+            --notes "Automaticky zostavené z vetvy ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). Intel Mac (aj 12\" MacBook) = Intel, Mac s čipom M1/M2/M3 = AppleSilicon. Postup je v README."

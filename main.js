@@ -17,11 +17,12 @@ if (!app.requestSingleInstanceLock()) { app.quit(); }
 let win = null;
 let wa = null;      // WhatsApp Web
 let side = null;    // postranný panel s pripnutými chatmi
-const SIDE_W = 250;
-let settings = { pins: [], side: true };
+const SIDE_W = 250, TOP_H = 58;
+const GENERIC = /^(info o skupine|info o kontakte|údaje o profile|údaje o skupine|group info|contact info|profile details|click here for|klikni|business info|info o firme)/i;
+let settings = { pins: [], side: true, layout: 'top' };
 let scanData = { loggedIn: false, current: '', chats: {} };
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
-function loadSettings() { try { Object.assign(settings, JSON.parse(fs.readFileSync(settingsFile(), 'utf8'))); } catch (_) {} if (!Array.isArray(settings.pins)) settings.pins = []; }
+function loadSettings() { try { Object.assign(settings, JSON.parse(fs.readFileSync(settingsFile(), 'utf8'))); } catch (_) {} if (!Array.isArray(settings.pins)) settings.pins = []; settings.pins = settings.pins.filter((n) => n && !GENERIC.test(n)); }
 function saveSettings() { try { fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 1)); } catch (_) {} }
 let quitting = false;
 let retryTimer = null;
@@ -64,10 +65,25 @@ function loadHome() {
 function layout() {
   if (!win || win.isDestroyed()) return;
   const [w, h] = win.getContentSize();
-  const sw = settings.side ? SIDE_W : 0;
-  side.setBounds({ x: 0, y: 0, width: sw, height: h });
-  side.setVisible(settings.side);
-  wa.setBounds({ x: sw, y: 0, width: Math.max(0, w - sw), height: h });
+  const top = settings.layout === 'top';
+  const on = settings.side;
+  if (top) {
+    const th = on ? TOP_H : 0;
+    side.setBounds({ x: 0, y: 0, width: w, height: th });
+    wa.setBounds({ x: 0, y: th, width: w, height: Math.max(0, h - th) });
+  } else {
+    const sw = on ? SIDE_W : 0;
+    side.setBounds({ x: 0, y: 0, width: sw, height: h });
+    wa.setBounds({ x: sw, y: 0, width: Math.max(0, w - sw), height: h });
+  }
+  side.setVisible(on);
+}
+
+function setLayout(l) {
+  settings.layout = l; settings.side = true; saveSettings(); layout(); pushState();
+  const m = Menu.getApplicationMenu();
+  for (const [id, v] of [['lay-top', 'top'], ['lay-side', 'side']]) { const it = m && m.getMenuItemById(id); if (it) it.checked = l === v; }
+  const it = m && m.getMenuItemById('side'); if (it) it.checked = true;
 }
 
 function setSide(v) {
@@ -79,7 +95,7 @@ function setSide(v) {
 function pushState() {
   if (!side || side.webContents.isDestroyed()) return;
   const pins = settings.pins.map((n) => { const c = scanData.chats[n] || {}; return { name: n, unread: c.unread || 0, avatar: c.avatar || settings.avatars && settings.avatars[n] || '' }; });
-  side.webContents.send('state', { pins, current: scanData.current || '', loggedIn: !!scanData.loggedIn });
+  side.webContents.send('state', { layout: settings.layout, pins, current: scanData.current || '', loggedIn: !!scanData.loggedIn });
 }
 
 async function scan() {
@@ -167,12 +183,13 @@ function showWindow() {
 async function pinCurrent() {
   await scan();
   const n = scanData.current;
-  if (n && !settings.pins.includes(n)) { settings.pins.push(n); saveSettings(); if (!settings.side) setSide(true); pushState(); }
+  if (n && !GENERIC.test(n) && !settings.pins.includes(n)) { settings.pins.push(n); saveSettings(); if (!settings.side) setSide(true); pushState(); }
 }
 
 ipcMain.on('panel:ready', pushState);
 ipcMain.on('panel:pin', pinCurrent);
 ipcMain.on('panel:hide', () => setSide(false));
+ipcMain.on('panel:layout', () => setLayout(settings.layout === 'top' ? 'side' : 'top'));
 ipcMain.on('panel:unpin', (e, n) => { settings.pins = settings.pins.filter((x) => x !== n); saveSettings(); pushState(); });
 ipcMain.on('panel:move', (e, from, to) => {
   if (!(from >= 0 && from < settings.pins.length && to >= 0 && to < settings.pins.length)) return;
@@ -211,7 +228,9 @@ function buildMenu() {
       { role: 'cut', label: 'Vystrihnúť' }, { role: 'copy', label: 'Kopírovať' }, { role: 'paste', label: 'Vložiť' },
       { role: 'pasteAndMatchStyle', label: 'Vložiť ako čistý text' }, { role: 'selectAll', label: 'Vybrať všetko' } ] },
     { label: 'Zobraziť', submenu: [
-      { id: 'side', label: 'Panel s pripnutými chatmi', type: 'checkbox', checked: settings.side, accelerator: 'Ctrl+CmdOrCtrl+S', click: (m) => setSide(m.checked) },
+      { id: 'side', label: 'Pripnuté chaty (zobraziť / skryť)', type: 'checkbox', checked: settings.side, accelerator: 'Ctrl+CmdOrCtrl+S', click: (m) => setSide(m.checked) },
+      { id: 'lay-top', label: 'Pripnuté chaty: lišta hore (zľava doprava)', type: 'radio', checked: settings.layout === 'top', click: () => setLayout('top') },
+      { id: 'lay-side', label: 'Pripnuté chaty: panel vľavo', type: 'radio', checked: settings.layout === 'side', click: () => setLayout('side') },
       { label: 'Pripnúť otvorený chat', accelerator: 'CmdOrCtrl+D', click: pinCurrent },
       { type: 'separator' },
       { label: 'Obnoviť', accelerator: 'CmdOrCtrl+R', click: () => wa && wa.webContents.reload() },

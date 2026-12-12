@@ -5,5 +5,6 @@ contextBridge.exposeInMainWorld('api', {
   pin: () => ipcRenderer.send('panel:pin'),
   unpin: (name) => ipcRenderer.send('panel:unpin', name),
   move: (from, to) => ipcRenderer.send('panel:move', from, to),
+  layout: () => ipcRenderer.send('panel:layout'),
   hide: () => ipcRenderer.send('panel:hide'),
 });

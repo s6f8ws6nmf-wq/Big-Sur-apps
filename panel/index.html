@@ -21,19 +21,30 @@ header button:hover{background:var(--hov)}
 .x{flex:none;display:none;width:20px;height:20px;border-radius:50%;text-align:center;line-height:19px;color:var(--mute)}
 .it:hover .x{display:block}.it:hover .bd{display:none}.x:hover{background:var(--rule)}
 .empty{padding:18px 14px;color:var(--mute);line-height:1.5;font-size:13px}
+body.top{flex-direction:row;align-items:center;height:100vh;overflow:hidden;gap:6px;padding:0 8px}
+body.top header{padding:0;flex:none;gap:2px}body.top header span{display:none}
+body.top #add{margin:0;flex:none;padding:6px 12px;white-space:nowrap}
+body.top #list{display:flex;flex-direction:row;gap:6px;overflow-x:auto;overflow-y:hidden;padding:0;align-items:center;flex:1}
+body.top .it{flex:none;padding:5px 10px 5px 6px;border:1px solid var(--rule);max-width:220px}
+body.top .av{width:30px;height:30px;font-size:13px}
+body.top .nm{flex:0 1 auto;max-width:140px}
+body.top .it.over{box-shadow:-3px 0 0 var(--acc)}
+body.top .x{display:block;width:16px;height:16px;line-height:15px;font-size:11px;opacity:.5}body.top .it:hover .bd{display:grid}
+body.top .empty{padding:0 6px}
 </style></head><body>
-<header><span>Pripnuté chaty</span><button id="hide" title="Skryť panel (⌃⌘S)">‹</button></header>
+<header><span>Pripnuté chaty</span><button id="lay" title="Prepnúť: lišta hore / panel vľavo">⇄</button><button id="hide" title="Skryť (⌃⌘S)">✕</button></header>
 <div id="add" title="Pripne chat, ktorý máš práve otvorený vo WhatsAppe">＋ Pripnúť otvorený chat</div>
 <div id="list"></div>
 <script>
-let st={pins:[],current:'',loggedIn:false};
+let st={pins:[],current:'',loggedIn:false,layout:'top'};
 const $=s=>document.querySelector(s);
 function draw(){
+  document.body.classList.toggle('top',st.layout==='top');
   const add=$('#add'); const can=st.loggedIn&&st.current&&!st.pins.some(p=>p.name===st.current);
   add.classList.toggle('off',!can);
   add.textContent=st.pins.some(p=>p.name===st.current)?'Tento chat je pripnutý':(st.current?`＋ Pripnúť „${st.current}“`:'＋ Pripnúť otvorený chat');
   const l=$('#list'); l.innerHTML='';
-  if(!st.pins.length){l.innerHTML='<div class="empty">Zatiaľ nič. Otvor vo WhatsAppe chat a klikni na „Pripnúť“ – potom sa k nemu vrátiš jedným klikom.</div>';return;}
+  if(!st.pins.length){l.innerHTML='<div class="empty">Zatiaľ nič. Otvor vo WhatsAppe chat a klikni na „Pripnúť“ – chaty sa radia zľava doprava.</div>';return;}
   st.pins.forEach((p,i)=>{
     const d=document.createElement('div'); d.className='it'+(p.name===st.current?' cur':''); d.draggable=true; d.title=p.name;
     const av=document.createElement('div'); av.className='av';
@@ -54,5 +65,6 @@ function draw(){
 }
 $('#add').onclick=()=>{ if(!$('#add').classList.contains('off')) api.pin(); };
 $('#hide').onclick=()=>api.hide();
+$('#lay').onclick=()=>api.layout();
 api.onState(s=>{st=s;draw()}); draw();
 </script></body></html>

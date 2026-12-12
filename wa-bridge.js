@@ -4,8 +4,13 @@ module.exports = {
     var UNREAD = /unread|nepre|nepře|ungelesen|non lu|olvasatlan|nieprzecz|не ?прочит|непрочит|não lid|ongelezen/i;
     var pane = document.getElementById('pane-side');
     var cur = '';
+    var GEN = /^(info o skupine|info o kontakte|údaje o profile|údaje o skupine|group info|contact info|profile details|click here for|klikni|kliknite|business info|info o firme)/i;
     var hd = document.querySelector('#main header');
-    if (hd) { var t = hd.querySelector('[title]'); cur = t ? (t.getAttribute('title') || '').trim() : ((hd.querySelector('span[dir="auto"]') || {}).textContent || '').trim(); }
+    if (hd) {
+      var sp = hd.querySelectorAll('span[dir="auto"]');
+      for (var k = 0; k < sp.length && !cur; k++) { var tx = (sp[k].textContent || '').trim(); if (tx && !GEN.test(tx)) cur = tx; }
+      if (!cur) { var ts = hd.querySelectorAll('[title]'); for (var q = 0; q < ts.length && !cur; q++) { var tt = (ts[q].getAttribute('title') || '').trim(); if (tt && !GEN.test(tt)) cur = tt; } }
+    }
     var out = { loggedIn: !!pane, current: cur, chats: {} };
     if (!pane) return out;
     var rows = pane.querySelectorAll('[role="listitem"]'); if (!rows.length) rows = pane.querySelectorAll('[role="row"]');

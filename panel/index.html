@@ -16,7 +16,8 @@ header button:hover{background:var(--hov)}
 .it.drag{opacity:.4}.it.over{box-shadow:0 -2px 0 var(--acc)}
 .av{flex:none;width:36px;height:36px;border-radius:50%;background:#6b7c85;color:#fff;display:grid;place-items:center;font-weight:600;overflow:hidden}
 .av img{width:100%;height:100%;object-fit:cover}
-.nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+.tx{flex:1;min-width:0}.pv{color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}body.top .pv{display:none}
+.nm{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
 .bd{flex:none;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--acc);color:#fff;font-size:12px;font-weight:600;display:grid;place-items:center}
 .x{flex:none;display:none;width:20px;height:20px;border-radius:50%;text-align:center;line-height:19px;color:var(--mute)}
 .it:hover .x{display:block}.it:hover .bd{display:none}.x:hover{background:var(--rule)}
@@ -27,7 +28,7 @@ body.top #add{margin:0;flex:none;padding:6px 12px;white-space:nowrap}
 body.top #list{display:flex;flex-direction:row;gap:6px;overflow-x:auto;overflow-y:hidden;padding:0;align-items:center;flex:1}
 body.top .it{flex:none;padding:5px 10px 5px 6px;border:1px solid var(--rule);max-width:220px}
 body.top .av{width:30px;height:30px;font-size:13px}
-body.top .nm{flex:0 1 auto;max-width:140px}
+body.top .nm{max-width:140px}body.top .tx{flex:0 1 auto}
 body.top .it.over{box-shadow:-3px 0 0 var(--acc)}
 body.top .x{display:block;width:16px;height:16px;line-height:15px;font-size:11px;opacity:.5}body.top .it:hover .bd{display:grid}
 body.top .empty{padding:0 6px}
@@ -50,7 +51,9 @@ function draw(){
     const av=document.createElement('div'); av.className='av';
     if(p.avatar){const im=new Image(); im.src=p.avatar; im.onerror=()=>{av.textContent=(p.name[0]||'?').toUpperCase()}; av.append(im);} else av.textContent=(Array.from(p.name)[0]||'?').toUpperCase();
     const nm=document.createElement('div'); nm.className='nm'; nm.textContent=p.name;
-    d.append(av,nm);
+    const tx=document.createElement('div'); tx.className='tx'; tx.append(nm);
+    if(p.preview){const pv=document.createElement('div'); pv.className='pv'; pv.textContent=p.preview; tx.append(pv); d.title=p.name+' – '+p.preview;}
+    d.append(av,tx);
     if(p.unread){const b=document.createElement('div'); b.className='bd'; b.textContent=p.unread; d.append(b);}
     const x=document.createElement('div'); x.className='x'; x.textContent='✕'; x.title='Odopnúť';
     x.onclick=e=>{e.stopPropagation(); api.unpin(p.name)}; d.append(x);

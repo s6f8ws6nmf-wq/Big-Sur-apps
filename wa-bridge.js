@@ -24,8 +24,9 @@ module.exports = {
         while ((n = w.nextNode())) { var s = (n.nodeValue || '').trim(); if (/^\\d{1,4}$/.test(s) && !(n.parentElement && n.parentElement.closest('[title]'))) last = s; }
         if (last) unread = +last;
       }
+      var prev = ''; for (var z = titled.length - 1; z > 0; z--) { var pt = (titled[z].getAttribute('title') || '').trim(); if (pt && pt !== name && !titled[z].contains(titled[0])) { prev = pt; break; } }
       var img = row.querySelector('img[src^="https:"]');
-      out.chats[name] = { unread: unread, avatar: img ? img.src : '' };
+      out.chats[name] = { unread: unread, avatar: img ? img.src : '', preview: prev, muted: !!row.querySelector('[data-icon*="muted"]') };
     });
     return out;
   })()`,

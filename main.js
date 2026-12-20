@@ -225,6 +225,7 @@ function createWindow() {
 }
 
 function showWindow() {
+  if (!app.isReady()) return;          // „activate“ môže prísť skôr, než je Electron pripravený (pád „Cannot create BrowserWindow before app is ready“)
   if (!win || win.isDestroyed()) createWindow();
   if (win.isMinimized()) win.restore();
   win.show(); if (wa) wa.webContents.focus();
